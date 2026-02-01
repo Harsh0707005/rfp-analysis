@@ -109,9 +109,12 @@ def extract_product_from_plp_page(
     client: OpenAI,
     name: str,
     url: str,
+    competitor_constraint_keys: Optional[List[str]] = None,
 ) -> Optional[Product]:
     """
     Fetch PLP product page and extract structured data.
+    If competitor_constraint_keys is provided, only extract constraints for those keys
+    (to enable meaningful comparison with competitor).
     """
     content = fetch_webpage(url)
     
@@ -119,6 +122,20 @@ def extract_product_from_plp_page(
         return None
     
     family_list = get_family_list()
+    
+    constraint_instruction = (
+        "3. constraints: Extract ONLY constraints that match these keys from the competitor:\n"
+        f"   {competitor_constraint_keys}\n"
+        "   Only include keys from the list above. Use the exact key names.\n"
+        "   Map equivalent PLP terms to competitor keys (e.g., breaking_strength, rated_load -> load).\n"
+        "   Skip any key not found on the page.\n"
+        "   Format: {\"key\": {\"value\": <val>, \"unit\": \"<unit>\"}}"
+        if competitor_constraint_keys
+        else "3. constraints: Technical specifications explicitly stated.\n"
+        "   Common: load, breaking_strength, rated_load, voltage, conductor_size_range, "
+        "length, opening_size, material, finish.\n"
+        "   Format: {\"constraint_name\": {\"value\": <val>, \"unit\": \"<unit>\"}}"
+    )
     
     prompt = f"""You are extracting structured product data from a PLP (Performed Line Products) product page.
 
@@ -133,15 +150,7 @@ Extract the following and return as JSON:
    
 2. subtype: Free-text subtype (optional)
 
-3. constraints: Technical specifications explicitly stated.
-   Common for PLP products:
-   - load, breaking_strength, rated_load
-   - voltage, voltage_rating
-   - conductor_size_range, cable_diameter
-   - length, width, opening_size
-   - material, finish
-   
-   Format: {{"constraint_name": {{"value": <val>, "unit": "<unit>"}}}}
+{constraint_instruction}
 
 Return format:
 {{
@@ -167,8 +176,9 @@ Extract ONLY what is explicitly stated. Return ONLY valid JSON."""
     family = validate_family(data.get("product_family", ""))
     
     constraints_dict = {}
+    allowed_keys = set(competitor_constraint_keys) if competitor_constraint_keys else None
     for key, val in data.get("constraints", {}).items():
-        if isinstance(val, dict):
+        if isinstance(val, dict) and (allowed_keys is None or key in allowed_keys):
             constraints_dict[key] = Constraint(
                 key=key,
                 value=val.get("value"),
@@ -275,9 +285,11 @@ MAX_EXTRACT_WORKERS = 6
 
 def _extract_single_product(args: tuple) -> tuple[Optional[Product], str, str, Optional[str]]:
     """Worker for parallel extraction. Returns (product, name, url, error)."""
-    client, name, url = args
+    client, name, url, competitor_constraint_keys = args
     try:
-        product = extract_product_from_plp_page(client, name, url)
+        product = extract_product_from_plp_page(
+            client, name, url, competitor_constraint_keys=competitor_constraint_keys
+        )
         return (product, name, url, None)
     except Exception as e:
         return (None, name, url, str(e))
@@ -286,6 +298,7 @@ def _extract_single_product(args: tuple) -> tuple[Optional[Product], str, str, O
 def extract_plp_products(
     description: str,
     competitor_product_name: Optional[str] = None,
+    competitor_constraint_keys: Optional[List[str]] = None,
     verbose: bool = True,
 ) -> ExtractedPlpResult:
     """
@@ -356,8 +369,13 @@ def extract_plp_products(
     # Parallel fetch + extract
     if verbose:
         print(f"  Extracting from pages (parallel, {MAX_EXTRACT_WORKERS} workers)...")
+        if competitor_constraint_keys:
+            print(f"  Constraint keys from competitor: {competitor_constraint_keys}")
     
-    extract_args = [(client, name, url) for name, url in unique_items]
+    extract_args = [
+        (client, name, url, competitor_constraint_keys)
+        for name, url in unique_items
+    ]
     
     with ThreadPoolExecutor(max_workers=MAX_EXTRACT_WORKERS) as executor:
         future_to_item = {

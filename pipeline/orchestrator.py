@@ -54,9 +54,13 @@ def run_pipeline(
     print()
     
     # Step 2: Extract PLP products (keywords from user description + competitor page product name)
+    # Pass competitor's constraint keys so PLP extraction only includes those for comparison
+    keys = list(competitor.constraints.keys()) if competitor.constraints else []
+    competitor_constraint_keys = keys if keys else None
     plp_result = extract_plp_products(
         description,
         competitor_product_name=competitor.name if competitor else None,
+        competitor_constraint_keys=competitor_constraint_keys,
         verbose=verbose,
     )
     plp_products = plp_result.products_extracted
