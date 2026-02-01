@@ -3,7 +3,7 @@ Data models for product extraction and comparison.
 """
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 from taxonomy import ProductFamily
 
 
@@ -34,6 +34,7 @@ class Product:
     source: str = ""  # "plp" or "competitor"
     company: Optional[str] = None  # For competitor: manufacturer name
     model_number: Optional[str] = None  # For competitor: model/part number
+    documentation_links: List[str] = field(default_factory=list)  # PLP: links from Documentation tab
     
     def to_dict(self) -> dict:
         d = {
@@ -48,6 +49,8 @@ class Product:
             d["company"] = self.company
         if self.model_number is not None:
             d["model_number"] = self.model_number
+        if self.documentation_links:
+            d["documentation_links"] = self.documentation_links
         return d
 
 

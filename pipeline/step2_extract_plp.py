@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from taxonomy import ProductFamily, validate_family, get_family_list, get_family_definitions_for_prompt
 from models import Product, Constraint
-from utils import fetch_webpage, clean_json_response
+from utils import fetch_webpage, fetch_webpage_with_html, extract_plp_documentation_links, clean_json_response
 
 load_dotenv()
 
@@ -115,8 +115,10 @@ def extract_product_from_plp_page(
     Fetch PLP product page and extract structured data.
     If competitor_constraint_keys is provided, only extract constraints for those keys
     (to enable meaningful comparison with competitor).
+    Also extracts documentation_links from joomla-tab-element name="Documentation".
     """
-    content = fetch_webpage(url)
+    content, html = fetch_webpage_with_html(url)
+    documentation_links = extract_plp_documentation_links(html, page_url=url)
     
     if not content or len(content) < 100:
         return None
@@ -193,6 +195,7 @@ Extract ONLY what is explicitly stated. Return ONLY valid JSON."""
         constraints=constraints_dict,
         raw_content=content[:1000],
         source="plp",
+        documentation_links=documentation_links,
     )
 
 
