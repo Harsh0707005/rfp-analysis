@@ -47,6 +47,9 @@ def run_pipeline_with_logs(model_number: str, description: str, competitor_name:
     try:
         result = run_pipeline(model_number, description, competitor_name, verbose=True)
         queue.put(("result", result))
+        output_file = f"result_{model_number.replace(' ', '_')}.json"
+        with open(output_file, "w") as f:
+            json.dump(result, f, indent=2)
     except Exception as e:
         queue.put(("result", {"error": str(e), "competitor": None, "matches": []}))
     finally:
@@ -97,9 +100,6 @@ INDEX_HTML = """
         const logsDiv = document.getElementById('logs');
         const resultsDiv = document.getElementById('results');
 
-        const matchTypeOrder = { 'EXACT_CROSS': 6, 'HIGH_CONFIDENCE_CROSS': 5, 'LOW_CONFIDENCE_CROSS': 4, 'PROBABLE_CROSS': 3, 'FAMILY_MATCH_ONLY': 2 };
-        const confidenceOrder = { 'EXACT': 5, 'HIGH': 4, 'MEDIUM': 3, 'LOW': 2, 'NONE': 1 };
-
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
             runBtn.disabled = true;
@@ -149,31 +149,43 @@ INDEX_HTML = """
             if (data.competitor) {
                 html += '<div class="competitor-info"><h3>Competitor Product</h3>';
                 html += '<p><strong>' + escapeHtml(data.competitor.name) + '</strong></p>';
+                if (data.competitor.company) html += '<p>Company: ' + escapeHtml(data.competitor.company) + '</p>';
+                if (data.competitor.model_number) html += '<p>Model: ' + escapeHtml(data.competitor.model_number) + '</p>';
                 html += '<p><a href="' + escapeHtml(data.competitor.url) + '" target="_blank">' + escapeHtml(data.competitor.url) + '</a></p>';
-                html += '<p>Family: ' + escapeHtml(data.competitor.family) + '</p></div>';
+                html += '<p>Family: ' + escapeHtml(data.competitor.family) + (data.competitor.subtype ? ' | Subtype: ' + escapeHtml(data.competitor.subtype) : '') + '</p>';
+                if (data.competitor.description) html += '<p><small>' + escapeHtml(data.competitor.description) + '</small></p>';
+                if (data.competitor.constraints && Object.keys(data.competitor.constraints).length) {
+                    const fmt = (v) => (v && typeof v === 'object' && 'value' in v) ? (v.value + (v.unit ? ' ' + v.unit : '')) : (v && v.min !== undefined ? (v.min + '-' + v.max + (v.unit ? ' ' + v.unit : '')) : JSON.stringify(v));
+                    html += '<p>Constraints: ' + Object.entries(data.competitor.constraints).map(([k,v]) => k + ': ' + fmt(v)).join(', ') + '</p>';
+                }
+                html += '</div>';
             }
 
             const matches = data.matches || [];
             if (matches.length === 0) {
                 html += '<p>No matches found.</p>';
             } else {
-                const sorted = [...matches].sort((a, b) => {
-                    const mtA = matchTypeOrder[a.match_type] || 0;
-                    const mtB = matchTypeOrder[b.match_type] || 0;
-                    if (mtB !== mtA) return mtB - mtA;
-                    const cA = confidenceOrder[a.confidence] || 0;
-                    const cB = confidenceOrder[b.confidence] || 0;
-                    return cB - cA;
-                });
-
                 html += '<h3>PLP Matches (best first)</h3>';
-                sorted.forEach((m, i) => {
+                matches.forEach((m, i) => {
                     const isBest = i === 0;
                     html += '<div class="match' + (isBest ? ' best' : '') + '">';
                     if (isBest) html += '<strong>BEST MATCH</strong> ';
                     html += '<h3>' + escapeHtml(m.plp_product.name) + '</h3>';
                     html += '<p class="meta">Match: ' + escapeHtml(m.match_type) + ' | Confidence: ' + escapeHtml(m.confidence) + '</p>';
+                    if (m.plp_catalog_number || m.plp_product.matching_catalog_number) {
+                        html += '<p><strong>PLP Catalog #: </strong>' + escapeHtml(m.plp_catalog_number || m.plp_product.matching_catalog_number) + '</p>';
+                    }
                     html += '<p><a href="' + escapeHtml(m.plp_product.url) + '" target="_blank">' + escapeHtml(m.plp_product.url) + '</a></p>';
+                    if (m.plp_product.subtype) html += '<p>Subtype: ' + escapeHtml(m.plp_product.subtype) + '</p>';
+                    if (m.plp_product.description) html += '<p><small>' + escapeHtml(m.plp_product.description) + '</small></p>';
+                    if (m.plp_product.constraints && Object.keys(m.plp_product.constraints).length) {
+                        const fmt = (v) => (v && typeof v === 'object' && 'value' in v) ? (v.value + (v.unit ? ' ' + v.unit : '')) : (v && v.min !== undefined ? (v.min + '-' + v.max + (v.unit ? ' ' + v.unit : '')) : JSON.stringify(v));
+                        const cstr = Object.entries(m.plp_product.constraints).map(([k,v]) => {
+                            const matched = m.constraint_matches && m.constraint_matches[k] ? ' ✓' : '';
+                            return k + ': ' + fmt(v) + matched;
+                        }).join(', ');
+                        html += '<p>Constraints: ' + cstr + '</p>';
+                    }
                     if (m.explanation) html += '<p><small>' + escapeHtml(m.explanation) + '</small></p>';
                     html += '</div>';
                 });

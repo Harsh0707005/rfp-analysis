@@ -13,7 +13,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from step1_extract_competitor import extract_competitor_product
 from step2_extract_plp import extract_plp_products
-from step3_compare import find_best_matches
+from step3_compare import find_matches_with_gpt
+from step4_enrich_matches import enrich_matches_with_catalog_numbers
 
 
 def run_pipeline(
@@ -77,14 +78,17 @@ def run_pipeline(
     
     print()
     
-    # Step 3: Compare (deterministic, last step)
+    # Step 3: GPT-based matching (batches of 7 when >10 PLP products)
     if verbose:
-        print("[Step 3] Comparing competitor with PLP products...")
+        print("[Step 3] GPT matching: sending competitor + PLP structured data...")
     
-    matches = find_best_matches(competitor, plp_products, top_n=10)
+    matches = find_matches_with_gpt(competitor, plp_products, batch_size=7, verbose=verbose)
     
     if verbose:
         print(f"  Found {len(matches)} potential matches")
+    
+    # Step 4: Enrich matches with catalog number from documentation PDFs (when family same)
+    matches = enrich_matches_with_catalog_numbers(competitor, matches, verbose=verbose)
     
     # Build result with full audit trail
     result = {
@@ -139,6 +143,8 @@ def run_pipeline(
                 print(f"   URL: {plp.url}")
                 print(f"   Match Type: {match.match_type}")
                 print(f"   Confidence: {match.confidence}")
+                if match.plp_catalog_number:
+                    print(f"   PLP Catalog #: {match.plp_catalog_number}")
                 print(f"   Family: {plp.family.value}")
                 if plp.subtype:
                     print(f"   Subtype: {plp.subtype}")

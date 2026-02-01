@@ -80,6 +80,27 @@ def extract_text_pdfplumber(pdf_path: Path) -> str:
     return "\n".join(out) if len(out) > 1 else "\n".join(out)
 
 
+def extract_pdf_content_from_url(url: str, timeout: int = 60) -> str:
+    """
+    Download PDF from url, extract text (pdfplumber) and tables (tabula).
+    Returns extracted content as string. Does not write to file.
+    """
+    if not url.strip().lower().startswith(("http://", "https://")):
+        raise ValueError("URL must start with http:// or https://")
+
+    with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
+        tmp_path = Path(tmp.name)
+    try:
+        download_pdf(url, tmp_path)
+        text_section = extract_text_pdfplumber(tmp_path)
+        tables_section = extract_tables_tabula(tmp_path)
+        return (text_section + "\n\n" + tables_section).strip()
+    except Exception as e:
+        return f"(PDF extraction error: {e})"
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+
 def extract_pdf_from_url(url: str, output_path: Path | None = None) -> Path:
     """
     Download PDF from url, extract tables (tabula) and text (pdfplumber), write to file.
@@ -92,15 +113,9 @@ def extract_pdf_from_url(url: str, output_path: Path | None = None) -> Path:
     out_file = out_file.resolve()
     out_file.parent.mkdir(parents=True, exist_ok=True)
 
-    with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
-        tmp_path = Path(tmp.name)
-    try:
-        download_pdf(url, tmp_path)
-        text_section = extract_text_pdfplumber(tmp_path)
-        out_file.write_text(text_section, encoding="utf-8")
-        return out_file
-    finally:
-        tmp_path.unlink(missing_ok=True)
+    content = extract_pdf_content_from_url(url)
+    out_file.write_text(content, encoding="utf-8")
+    return out_file
 
 
 def main() -> int:

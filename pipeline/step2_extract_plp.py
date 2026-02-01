@@ -126,17 +126,14 @@ def extract_product_from_plp_page(
     family_list = get_family_list()
     
     constraint_instruction = (
-        "3. constraints: Extract ONLY constraints that match these keys from the competitor:\n"
+        "Extract ONLY constraints that match these keys from the competitor:\n"
         f"   {competitor_constraint_keys}\n"
         "   Only include keys from the list above. Use the exact key names.\n"
         "   Map equivalent PLP terms to competitor keys (e.g., breaking_strength, rated_load -> load).\n"
         "   Skip any key not found on the page.\n"
         "   Format: {\"key\": {\"value\": <val>, \"unit\": \"<unit>\"}}"
         if competitor_constraint_keys
-        else "3. constraints: Technical specifications explicitly stated.\n"
-        "   Common: load, breaking_strength, rated_load, voltage, conductor_size_range, "
-        "length, opening_size, material, finish.\n"
-        "   Format: {\"constraint_name\": {\"value\": <val>, \"unit\": \"<unit>\"}}"
+        else "Technical specifications explicitly stated. Common: load, breaking_strength, rated_load, voltage, conductor_size_range, length, opening_size, material, finish. Format: {\"constraint_name\": {\"value\": <val>, \"unit\": \"<unit>\"}}"
     )
     
     prompt = f"""You are extracting structured product data from a PLP (Performed Line Products) product page.
@@ -152,12 +149,15 @@ Extract the following and return as JSON:
    
 2. subtype: Free-text subtype (optional)
 
-{constraint_instruction}
+3. description: Product description if present on the page (optional). A brief summary of what the product is/does. Skip if not found.
+
+4. constraints: {constraint_instruction}
 
 Return format:
 {{
   "product_family": "<value>",
   "subtype": "<optional>",
+  "description": "<optional product description from page>",
   "constraints": {{}}
 }}
 
@@ -192,6 +192,7 @@ Extract ONLY what is explicitly stated. Return ONLY valid JSON."""
         url=url,
         family=family,
         subtype=data.get("subtype"),
+        description=data.get("description") or None,
         constraints=constraints_dict,
         raw_content=content[:1000],
         source="plp",

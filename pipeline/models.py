@@ -32,6 +32,7 @@ class Product:
     constraints: Dict[str, Constraint] = field(default_factory=dict)
     raw_content: str = ""
     source: str = ""  # "plp" or "competitor"
+    description: Optional[str] = None  # Product description from page if present
     company: Optional[str] = None  # For competitor: manufacturer name
     model_number: Optional[str] = None  # For competitor: model/part number
     documentation_links: List[str] = field(default_factory=list)  # PLP: links from Documentation tab
@@ -45,6 +46,8 @@ class Product:
             "constraints": {k: v.to_dict() for k, v in self.constraints.items()},
             "source": self.source,
         }
+        if self.description is not None:
+            d["description"] = self.description
         if self.company is not None:
             d["company"] = self.company
         if self.model_number is not None:
@@ -63,13 +66,20 @@ class MatchResult:
     confidence: str  # EXACT, HIGH, MEDIUM, LOW
     constraint_matches: Dict[str, bool] = field(default_factory=dict)
     explanation: str = ""
+    plp_catalog_number: Optional[str] = None  # From PDF doc analysis when family matches
     
     def to_dict(self) -> dict:
-        return {
+        plp_dict = self.plp_product.to_dict()
+        if self.plp_catalog_number is not None:
+            plp_dict["matching_catalog_number"] = self.plp_catalog_number
+        d = {
             "competitor": self.competitor.to_dict(),
-            "plp_product": self.plp_product.to_dict(),
+            "plp_product": plp_dict,
             "match_type": self.match_type,
             "confidence": self.confidence,
             "constraint_matches": self.constraint_matches,
             "explanation": self.explanation,
         }
+        if self.plp_catalog_number is not None:
+            d["plp_catalog_number"] = self.plp_catalog_number
+        return d

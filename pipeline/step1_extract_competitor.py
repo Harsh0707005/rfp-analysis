@@ -125,7 +125,9 @@ Extract the following information and return as JSON:
    
 3. subtype: Free-text product subtype (optional, e.g., "shackle", "dead-end", "plate")
 
-4. constraints: Dictionary of technical specifications found in the text.
+4. description: Product description if present on the page (optional). A brief summary of what the product is/does. Skip if not found.
+
+5. constraints: Dictionary of technical specifications found in the text.
    ONLY include values explicitly stated. Do not infer.
    
    Examples of constraints:
@@ -140,6 +142,7 @@ Return format:
   "product_name": "<exact name from webpage>",
   "product_family": "<value_from_list>",
   "subtype": "<optional_free_text>",
+  "description": "<optional product description from page>",
   "constraints": {{
     "constraint_name": {{"value": <number_or_string>, "unit": "<optional>"}}
   }}
@@ -188,6 +191,7 @@ Return ONLY valid JSON."""
         url=url,
         family=family,
         subtype=data.get("subtype"),
+        description=data.get("description") or None,
         constraints=constraints_dict,
         raw_content=content[:1000],
         source="competitor",
